@@ -119,7 +119,7 @@ const camera = new THREE.PerspectiveCamera(
   75,
   sizes.width / sizes.height,
   0.1,
-  100
+  100,
 );
 camera.position.set(4, 1, -4);
 scene.add(camera);
@@ -192,6 +192,102 @@ effectComposer.addPass(unrealBloomPass);
 const gammaCorrectionPass = new ShaderPass(GammaCorrectionShader);
 // gammaCorrectionPass.enabled = false;
 effectComposer.addPass(gammaCorrectionPass);
+
+// Tint pass
+const TintShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uTint: { value: null },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+
+    void main()
+    {
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+
+        vUv = uv;
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform vec3 uTint;
+
+    varying vec2 vUv;
+
+    void main()
+    {
+        vec4 color = texture2D(tDiffuse, vUv);
+        color.rgb += uTint;
+
+        gl_FragColor = color;
+    }
+  `,
+};
+const tintPass = new ShaderPass(TintShader);
+tintPass.uniforms.uTint.value = new THREE.Vector3(0, 0, 0);
+effectComposer.addPass(tintPass);
+
+gui
+  .add(tintPass.uniforms.uTint.value, "x")
+  .min(-1)
+  .max(1)
+  .step(0.001)
+  .name("tintRed");
+gui
+  .add(tintPass.uniforms.uTint.value, "y")
+  .min(-1)
+  .max(1)
+  .step(0.001)
+  .name("tintGreen");
+gui
+  .add(tintPass.uniforms.uTint.value, "z")
+  .min(-1)
+  .max(1)
+  .step(0.001)
+  .name("tintBlue");
+
+// Displacement pass
+const DisplacementShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uNormalMap: { value: null },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+
+    void main()
+    {
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+
+        vUv = uv;
+    }
+  `,
+  fragmentShader: `
+    uniform sampler2D tDiffuse;
+    uniform sampler2D uNormalMap;
+
+    varying vec2 vUv;
+
+    void main()
+    {
+        vec3 normalColor = texture2D(uNormalMap, vUv).xyz * 2.0 - 1.0;
+        vec2 newUv = vUv + normalColor.xy * 0.1;
+        vec4 color = texture2D(tDiffuse, newUv);
+
+        vec3 lightDirection = normalize(vec3(-1.0, 1.0, 0.0));
+        float lightness = clamp(dot(normalColor, lightDirection), 0.0, 1.0);
+        color.rgb += lightness * 2.0;
+
+        gl_FragColor = color;
+    }
+  `,
+};
+const displacementPass = new ShaderPass(DisplacementShader);
+displacementPass.material.uniforms.uNormalMap.value = textureLoader.load(
+  "/textures/interfaceNormalMap.png",
+);
+effectComposer.addPass(displacementPass);
 
 // SMAA Pass
 if (renderer.getPixelRatio() === 1 && !renderer.capabilities.isWebGL2) {
